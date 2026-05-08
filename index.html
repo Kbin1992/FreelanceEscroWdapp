@@ -1,51 +1,1372 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>GenLayer Freelance Escrow</title>
-  <link rel="stylesheet" href="style.css">
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>GenLayer Freelance Escrow</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet"/>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:       #080c10;
+  --surface:  #0d1117;
+  --surface2: #111820;
+  --border:   #1e2730;
+  --accent:   #00e5ff;
+  --accent2:  #7c3aed;
+  --green:    #00ff88;
+  --red:      #ff4566;
+  --yellow:   #ffd600;
+  --orange:   #ff8c00;
+  --text:     #e6edf3;
+  --muted:    #6e7681;
+  --font-mono:    'Space Mono', monospace;
+  --font-display: 'Syne', sans-serif;
+}
+
+html, body {
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-display);
+}
+
+body {
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -20%, rgba(0,229,255,0.07) 0%, transparent 70%),
+    radial-gradient(ellipse 60% 40% at 85% 85%, rgba(124,58,237,0.06) 0%, transparent 60%);
+  background-attachment: fixed;
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.4;
+}
+
+.container {
+  position: relative;
+  z-index: 1;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 48px 24px 80px;
+}
+
+/* ── HEADER ── */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--green);
+  border: 1px solid rgba(0,255,136,0.25);
+  background: rgba(0,255,136,0.05);
+  padding: 4px 10px;
+  border-radius: 4px;
+  margin-bottom: 28px;
+  letter-spacing: 0.05em;
+}
+.badge::before {
+  content: '';
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 8px var(--green);
+  animation: pulse 2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+h1 {
+  font-size: clamp(32px, 7vw, 52px);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  margin-bottom: 14px;
+}
+h1 span { color: var(--accent); }
+
+.subtitle {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.7;
+  margin-bottom: 40px;
+  max-width: 460px;
+}
+
+/* ── ESCROW FLOW STEPS ── */
+.steps {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  margin-bottom: 28px;
+}
+.step {
+  background: var(--surface);
+  padding: 14px 8px;
+  text-align: center;
+  transition: background 0.2s;
+}
+.step.active { background: rgba(0,229,255,0.07); }
+.step.done   { background: rgba(0,255,136,0.05); }
+.step-num {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--accent);
+  letter-spacing: 0.1em;
+  margin-bottom: 4px;
+}
+.step.done .step-num { color: var(--green); }
+.step-label {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+.step.active .step-label { color: var(--text); }
+.step.done .step-label   { color: var(--green); }
+
+/* ── STATUS BAR ── */
+.status-bar {
+  display: none;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--accent);
+  padding: 14px 20px;
+  background: rgba(0,229,255,0.05);
+  border: 1px solid rgba(0,229,255,0.15);
+  border-radius: 8px;
+  margin-bottom: 20px;
+}
+.status-bar.show { display: flex; }
+
+.spinner {
+  width: 14px; height: 14px;
+  border: 2px solid rgba(0,229,255,0.2);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── ERROR ── */
+.error-card {
+  display: none;
+  background: rgba(255,69,102,0.05);
+  border: 1px solid rgba(255,69,102,0.2);
+  border-radius: 8px;
+  padding: 16px 20px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--red);
+  margin-bottom: 20px;
+  line-height: 1.6;
+}
+.error-card.show { display: block; }
+
+/* ── CARDS ── */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 28px;
+  margin-bottom: 20px;
+}
+.card-title {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+  text-transform: uppercase;
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.card-title::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+/* ── JOB STATUS CARD ── */
+.job-status-card {
+  display: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 28px;
+  margin-bottom: 20px;
+}
+.job-status-card.show { display: block; }
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 5px 12px;
+  border-radius: 4px;
+  margin-bottom: 20px;
+}
+.status-open        { background: rgba(0,229,255,0.1);  color: var(--accent);  border: 1px solid rgba(0,229,255,0.25); }
+.status-in_progress { background: rgba(255,140,0,0.1);  color: var(--orange);  border: 1px solid rgba(255,140,0,0.25); }
+.status-submitted   { background: rgba(124,58,237,0.1); color: #a78bfa;        border: 1px solid rgba(124,58,237,0.25); }
+.status-completed   { background: rgba(0,255,136,0.1);  color: var(--green);   border: 1px solid rgba(0,255,136,0.25); }
+.status-disputed    { background: rgba(255,69,102,0.1); color: var(--red);     border: 1px solid rgba(255,69,102,0.25); }
+
+.job-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+@media (max-width: 520px) {
+  .job-grid { grid-template-columns: 1fr; }
+}
+
+.job-field {}
+.job-field-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+.job-field-value {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text);
+  word-break: break-all;
+}
+.job-field-value.dim { color: var(--muted); }
+.job-field.wide { grid-column: 1 / -1; }
+
+.job-desc-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 14px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.7;
+  margin-bottom: 16px;
+}
+
+.refresh-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+}
+.btn-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid rgba(0,229,255,0.2);
+  border-radius: 4px;
+  padding: 6px 12px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.btn-refresh:hover { background: rgba(0,229,255,0.05); border-color: var(--accent); }
+
+.role-badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+  letter-spacing: 0.06em;
+}
+.role-badge strong { color: var(--accent); }
+
+/* ── FORM FIELDS ── */
+.field { margin-bottom: 20px; }
+.field:last-child { margin-bottom: 0; }
+
+label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  margin-bottom: 8px;
+  text-transform: uppercase;
+}
+
+input[type="text"],
+textarea {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 11px 14px;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+textarea {
+  resize: vertical;
+  min-height: 80px;
+  line-height: 1.6;
+}
+input[type="text"]:focus,
+textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(0,229,255,0.08);
+}
+input[type="text"]::placeholder,
+textarea::placeholder { color: var(--muted); }
+
+.hint {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 6px;
+  line-height: 1.5;
+}
+
+/* ── PAYMENT INPUT ── */
+.payment-row {
+  display: flex;
+  align-items: center;
+  gap: 0;
+}
+.payment-prefix {
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-right: none;
+  border-radius: 6px 0 0 6px;
+  padding: 11px 14px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+.payment-row input {
+  border-radius: 0 6px 6px 0;
+  flex: 1;
+}
+
+/* ── BUTTONS ── */
+.btn-primary {
+  width: 100%;
+  padding: 16px;
+  background: var(--accent);
+  color: #000;
+  border: none;
+  border-radius: 8px;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: all 0.2s;
+  position: relative;
+  overflow: hidden;
+}
+.btn-primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 24px rgba(0,229,255,0.25);
+}
+.btn-primary:active:not(:disabled) { transform: translateY(0); }
+.btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.btn-danger {
+  background: var(--red);
+  color: #fff;
+}
+.btn-danger:hover:not(:disabled) {
+  box-shadow: 0 8px 24px rgba(255,69,102,0.25);
+}
+
+.btn-purple {
+  background: #7c3aed;
+  color: #fff;
+}
+.btn-purple:hover:not(:disabled) {
+  box-shadow: 0 8px 24px rgba(124,58,237,0.25);
+}
+
+.btn-orange {
+  background: var(--orange);
+  color: #000;
+}
+.btn-orange:hover:not(:disabled) {
+  box-shadow: 0 8px 24px rgba(255,140,0,0.25);
+}
+
+/* ── ACTION PANEL ── */
+.action-panel {
+  display: none;
+}
+.action-panel.show { display: block; }
+
+/* ── VERDICT CARD ── */
+.verdict-card {
+  display: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 28px;
+  margin-bottom: 20px;
+}
+.verdict-card.show { display: block; }
+
+.verdict-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+  margin-bottom: 20px;
+}
+.verdict-icon {
+  font-size: 48px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.verdict-meta { flex: 1; }
+.verdict-title {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  margin-bottom: 6px;
+}
+.verdict-approved { color: var(--green); }
+.verdict-rejected { color: var(--red); }
+.verdict-sub {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.verdict-reasoning {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 16px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.75;
+  margin-bottom: 16px;
+}
+.verdict-reasoning strong {
+  color: var(--text);
+  display: block;
+  margin-bottom: 6px;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.onchain-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+  letter-spacing: 0.05em;
+}
+.onchain-pill::before {
+  content: '';
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 6px var(--green);
+}
+
+/* ── TX HISTORY ── */
+.tx-card {
+  display: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px 28px;
+  margin-bottom: 20px;
+}
+.tx-card.show { display: block; }
+.tx-list {
+  list-style: none;
+}
+.tx-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.tx-item:last-child { border-bottom: none; padding-bottom: 0; }
+.tx-item:first-child { padding-top: 0; }
+.tx-method { color: var(--accent); }
+.tx-hash { color: var(--muted); }
+.tx-hash a { color: var(--accent); text-decoration: none; opacity: 0.7; }
+.tx-hash a:hover { opacity: 1; }
+.tx-status-ok  { color: var(--green); }
+.tx-status-fail{ color: var(--red); }
+.tx-status-pending { color: var(--yellow); }
+
+/* ── TABS ── */
+.tab-bar {
+  display: flex;
+  gap: 2px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 3px;
+  margin-bottom: 20px;
+}
+.tab-btn {
+  flex: 1;
+  padding: 9px 8px;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+  cursor: pointer;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+.tab-btn.active {
+  background: var(--surface2);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+}
+.tab-btn:hover:not(.active) { color: var(--text); }
+
+.tab-pane { display: none; }
+.tab-pane.active { display: block; }
+
+/* ── DIVIDER ── */
+.divider {
+  height: 1px;
+  background: var(--border);
+  margin: 20px 0;
+}
+
+/* ── INFO BOX ── */
+.info-box {
+  background: rgba(0,229,255,0.04);
+  border: 1px solid rgba(0,229,255,0.12);
+  border-radius: 6px;
+  padding: 14px 16px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.65;
+  margin-bottom: 20px;
+}
+.info-box b { color: var(--accent); }
+
+/* ── FOOTER ── */
+footer {
+  margin-top: 48px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  align-items: center;
+}
+footer span,
+footer a {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+  text-decoration: none;
+}
+footer a { color: var(--accent); opacity: 0.7; transition: opacity 0.15s; }
+footer a:hover { opacity: 1; }
+.contract-addr {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+  word-break: break-all;
+  margin-top: 4px;
+  width: 100%;
+}
+
+/* ── ANIMATIONS ── */
+.fade-in {
+  animation: fadeIn 0.35s ease forwards;
+}
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ── RESPONSIVE ── */
+@media (max-width: 600px) {
+  .steps { grid-template-columns: repeat(5, 1fr); }
+  .step-label { font-size: 9px; }
+  .tab-btn { font-size: 10px; padding: 8px 4px; }
+  .card { padding: 20px 16px; }
+  .job-status-card { padding: 20px 16px; }
+  .verdict-card { padding: 20px 16px; }
+}
+</style>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <h1>GenLayer Freelance Escrow</h1>
-      <p>AI-powered freelance agreements on GenLayer Bradbury Testnet</p>
-      <button id="connectBtn">Connect Wallet</button>
-    </header>
+<div class="container">
 
-    <section class="card">
-      <h2>Create Job</h2>
-      <input type="text" id="jobTitle" placeholder="Job Title">
-      <textarea id="jobDesc" placeholder="Job Description"></textarea>
-      <input type="text" id="criteria" placeholder="Acceptance Criteria">
-      <button onclick="createJob()">Create Escrow</button>
-    </section>
+  <!-- ── HEADER ── -->
+  <div class="badge">GenLayer Bradbury Testnet · Live</div>
+  <h1>Freelance<br><span>Escrow dApp</span></h1>
+  <p class="subtitle">AI-powered escrow on-chain. Client posts job, freelancer delivers,<br>AI validators evaluate — payment released automatically.</p>
 
-    <section class="card">
-      <h2>Accept Job</h2>
-      <input type="text" id="jobIdAccept" placeholder="Job ID">
-      <button onclick="acceptJob()">Accept</button>
-    </section>
-
-    <section class="card">
-      <h2>Submit Work</h2>
-      <input type="text" id="jobIdSubmit" placeholder="Job ID">
-      <textarea id="proof" placeholder="Proof of Work"></textarea>
-      <button onclick="submitWork()">Submit Work</button>
-    </section>
-
-    <section class="card">
-      <h2>Contract Info</h2>
-      <p>Contract Address:</p>
-      <code>0x325181Da6d4877CB10F5c91Dd1289d260cc9D73A</code>
-    </section>
-
-    <footer>
-      <p>Built on GenLayer Bradbury Testnet</p>
-    </footer>
+  <!-- ── ESCROW LIFECYCLE STEPS ── -->
+  <div class="steps">
+    <div class="step active" id="st1"><div class="step-num">01</div><div class="step-label">Post Job</div></div>
+    <div class="step"        id="st2"><div class="step-num">02</div><div class="step-label">Accept</div></div>
+    <div class="step"        id="st3"><div class="step-num">03</div><div class="step-label">Submit</div></div>
+    <div class="step"        id="st4"><div class="step-num">04</div><div class="step-label">AI Eval</div></div>
+    <div class="step"        id="st5"><div class="step-num">05</div><div class="step-label">Verdict</div></div>
   </div>
 
-  <script src="app.js"></script>
+  <!-- ── STATUS BAR ── -->
+  <div class="status-bar" id="statusBar">
+    <div class="spinner"></div>
+    <span id="statusText">Processing…</span>
+  </div>
+
+  <!-- ── ERROR CARD ── -->
+  <div class="error-card" id="errorCard"></div>
+
+  <!-- ── JOB STATUS OVERVIEW (loaded from chain) ── -->
+  <div class="job-status-card" id="jobStatusCard">
+    <div class="card-title">Current Job Status</div>
+    <div id="statusPill" class="status-pill status-open">● OPEN</div>
+    <div class="job-grid">
+      <div class="job-field wide">
+        <div class="job-field-label">Job Title</div>
+        <div class="job-field-value" id="jTitle">—</div>
+      </div>
+      <div class="job-field wide">
+        <div class="job-field-label">Description</div>
+        <div class="job-desc-box" id="jDesc">—</div>
+      </div>
+      <div class="job-field wide">
+        <div class="job-field-label">Acceptance Criteria</div>
+        <div class="job-desc-box" id="jCriteria">—</div>
+      </div>
+      <div class="job-field">
+        <div class="job-field-label">Payment Locked</div>
+        <div class="job-field-value" id="jPayment" style="color:var(--green)">—</div>
+      </div>
+      <div class="job-field">
+        <div class="job-field-label">Proof of Work</div>
+        <div class="job-field-value" id="jProof" style="color:var(--muted)">Not submitted yet</div>
+      </div>
+      <div class="job-field">
+        <div class="job-field-label">Client</div>
+        <div class="job-field-value dim" id="jClient">—</div>
+      </div>
+      <div class="job-field">
+        <div class="job-field-label">Freelancer</div>
+        <div class="job-field-value dim" id="jFreelancer">—</div>
+      </div>
+    </div>
+    <div class="refresh-row">
+      <div class="role-badge" id="roleBadge">Role: <strong>Unknown</strong></div>
+      <button class="btn-refresh" id="refreshBtn" onclick="loadContractState()">↻ Refresh</button>
+    </div>
+  </div>
+
+  <!-- ── VERDICT CARD ── -->
+  <div class="verdict-card" id="verdictCard">
+    <div class="card-title">AI Verdict</div>
+    <div class="verdict-header">
+      <div class="verdict-icon" id="verdictIcon">🤖</div>
+      <div class="verdict-meta">
+        <div class="verdict-title" id="verdictTitle">—</div>
+        <div class="verdict-sub" id="verdictSub">AI validators have reached consensus</div>
+      </div>
+    </div>
+    <div class="verdict-reasoning">
+      <strong>AI Reasoning</strong>
+      <span id="verdictReasoning">—</span>
+    </div>
+    <div id="verdictTxLink" class="onchain-pill">Verdict stored on-chain · GenLayer Bradbury</div>
+  </div>
+
+  <!-- ── MAIN INTERACTION CARD ── -->
+  <div class="card">
+
+    <!-- CONNECT SECTION -->
+    <div id="connectSection">
+      <div class="card-title">Wallet</div>
+      <div class="info-box">
+        Connect MetaMask to interact with the escrow contract on GenLayer Bradbury Testnet.<br>
+        <b>Chain ID:</b> 4221 &nbsp;|&nbsp; <b>Currency:</b> GEN &nbsp;|&nbsp;
+        <b>RPC:</b> rpc.testnet-chain.genlayer.com
+      </div>
+      <button class="btn-primary" id="connectBtn" onclick="connectWallet()">🦊 Connect MetaMask</button>
+    </div>
+
+    <!-- MAIN APP (after connect) -->
+    <div id="appSection" style="display:none;">
+
+      <div class="field" style="margin-bottom:0;">
+        <label>Connected Wallet</label>
+        <input type="text" id="walletInput" readonly style="opacity:0.65;cursor:default;"/>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- TABS -->
+      <div class="tab-bar">
+        <button class="tab-btn active" onclick="switchTab('tabStatus')">📊 Status</button>
+        <button class="tab-btn" onclick="switchTab('tabAccept')">🤝 Accept Job</button>
+        <button class="tab-btn" onclick="switchTab('tabSubmit')">📤 Submit Work</button>
+        <button class="tab-btn" onclick="switchTab('tabEvaluate')">🤖 Evaluate</button>
+      </div>
+
+      <!-- TAB: STATUS / READ -->
+      <div id="tabStatus" class="tab-pane active">
+        <div class="info-box">
+          Read the current contract state from the GenLayer blockchain without sending a transaction.
+          No gas required for read-only calls.
+        </div>
+        <button class="btn-primary" onclick="loadContractState()" id="readBtn">📡 Load Contract State</button>
+      </div>
+
+      <!-- TAB: ACCEPT JOB -->
+      <div id="tabAccept" class="tab-pane">
+        <div class="info-box">
+          <b>For Freelancers:</b> Call <code>accept_job()</code> to accept this escrow job. The job must be in <b>OPEN</b> status.
+          You become the designated freelancer and the job moves to <b>IN_PROGRESS</b>.
+        </div>
+        <div class="field">
+          <label>Current Job Status</label>
+          <div class="job-field-value" id="acceptStatusPreview" style="font-family:var(--font-mono);font-size:13px;padding:11px 14px;background:var(--bg);border:1px solid var(--border);border-radius:6px;">Load status first →</div>
+        </div>
+        <button class="btn-primary btn-orange" onclick="acceptJob()" id="acceptBtn">🤝 Accept This Job</button>
+      </div>
+
+      <!-- TAB: SUBMIT WORK -->
+      <div id="tabSubmit" class="tab-pane">
+        <div class="info-box">
+          <b>For Freelancers:</b> Submit your proof of work by calling <code>submit_work(proof)</code>.
+          The job must be <b>IN_PROGRESS</b> and you must be the assigned freelancer.
+        </div>
+        <div class="field">
+          <label>Proof of Work / Deliverable URL or Description</label>
+          <textarea id="proofInput" rows="4" placeholder="e.g. https://github.com/user/project, or describe what you delivered in detail…"></textarea>
+          <div class="hint">Be specific — AI validators will evaluate this against the job criteria.</div>
+        </div>
+        <button class="btn-primary btn-purple" onclick="submitWork()" id="submitBtn">📤 Submit Work</button>
+      </div>
+
+      <!-- TAB: EVALUATE (trigger AI) -->
+      <div id="tabEvaluate" class="tab-pane">
+        <div class="info-box">
+          <b>Trigger AI Evaluation:</b> Call <code>evaluate()</code> once the freelancer has submitted work.
+          GenLayer's AI validators will analyze the submission against the acceptance criteria.<br><br>
+          <b>⚠ This is non-deterministic</b> — 5 AI validators reach consensus using the Equivalence Principle.
+          This may take <b>45–90 seconds</b>. If approved, payment goes to freelancer. If rejected, refund to client.
+        </div>
+        <div class="field">
+          <label>Submitted Proof of Work</label>
+          <div class="job-desc-box" id="evalProofPreview" style="color:var(--muted)">Load status to see submitted proof…</div>
+        </div>
+        <button class="btn-primary btn-danger" onclick="triggerEvaluate()" id="evaluateBtn">🤖 Trigger AI Evaluation</button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── TRANSACTION HISTORY ── -->
+  <div class="tx-card" id="txCard">
+    <div class="card-title">Transaction History</div>
+    <ul class="tx-list" id="txList"></ul>
+  </div>
+
+  <!-- ── FOOTER ── -->
+  <footer>
+    <span>Built on <a href="https://genlayer.com" target="_blank">GenLayer</a> Bradbury Testnet</span>
+    <a href="https://studio.genlayer.com" target="_blank">Studio</a>
+    <a href="https://portal.genlayer.foundation" target="_blank">Builder Portal</a>
+    <a href="https://github.com/Kbin1992/genlayer-freelance-escrow-dapp" target="_blank">GitHub</a>
+    <div class="contract-addr">Contract: 0x325181Da6d4877CB10F5c91Dd1289d260cc9D73A · Chain ID: 4221 · GenLayer Bradbury Testnet</div>
+  </footer>
+
+</div><!-- /.container -->
+
+<script>
+// ═══════════════════════════════════════════════════════════
+//  CONFIG
+// ═══════════════════════════════════════════════════════════
+const CONTRACT_ADDRESS  = "0x325181Da6d4877CB10F5c91Dd1289d260cc9D73A";
+const GENLAYER_RPC      = "https://rpc-bradbury.genlayer.com";   // gen_* method reads
+const CHAIN_RPC         = "https://rpc.testnet-chain.genlayer.com"; // MetaMask network
+const CHAIN_ID          = 4221;
+const CHAIN_ID_HEX      = "0x107D"; // 4221 hex
+const POLL_INTERVAL_MS  = 4000;
+const MAX_POLLS         = 50;       // ~200s max wait for AI consensus
+
+let connectedWallet   = null;
+let txHistory         = [];
+let currentStatus     = null;
+
+// ═══════════════════════════════════════════════════════════
+//  UTILITIES
+// ═══════════════════════════════════════════════════════════
+
+function toHex(str) {
+  return '0x' + Array.from(new TextEncoder().encode(str))
+    .map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * Build GenLayer calldata — encodes method name + args as hex JSON.
+ * Format: hex( JSON.stringify({ method, args }) )
+ */
+function buildCalldata(method, args = []) {
+  const payload = JSON.stringify({ method: method, args: args });
+  return toHex(payload);
+}
+
+function shortAddr(addr) {
+  if (!addr || addr.length < 10) return addr;
+  return addr.slice(0, 8) + '…' + addr.slice(-6);
+}
+
+function weiToGEN(wei) {
+  if (!wei || wei === '0' || wei === 0) return '0 GEN';
+  try {
+    const n = BigInt(wei);
+    const whole = n / BigInt('1000000000000000000');
+    const frac  = n % BigInt('1000000000000000000');
+    if (frac === 0n) return whole.toString() + ' GEN';
+    const fracStr = frac.toString().padStart(18, '0').replace(/0+$/, '').slice(0, 6);
+    return `${whole}.${fracStr} GEN`;
+  } catch { return wei + ' wei'; }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  UI HELPERS
+// ═══════════════════════════════════════════════════════════
+
+function showStatus(msg) {
+  const bar = document.getElementById('statusBar');
+  bar.classList.add('show');
+  document.getElementById('statusText').textContent = msg;
+}
+function hideStatus() { document.getElementById('statusBar').classList.remove('show'); }
+
+function showError(msg) {
+  const el = document.getElementById('errorCard');
+  el.innerHTML = '⚠ ' + msg;
+  el.classList.add('show');
+}
+function hideError() { document.getElementById('errorCard').classList.remove('show'); }
+
+function setSteps(statusStr) {
+  const map = { open: 1, in_progress: 2, submitted: 3, completed: 4, disputed: 4 };
+  const active = map[statusStr] ?? 0;
+  ['st1','st2','st3','st4','st5'].forEach((id, idx) => {
+    const el = document.getElementById(id);
+    el.className = 'step';
+    if (idx < active)      el.classList.add('done');
+    else if (idx === active) el.classList.add('active');
+  });
+}
+
+function switchTab(tabId) {
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById(tabId).classList.add('active');
+  const idx = ['tabStatus','tabAccept','tabSubmit','tabEvaluate'].indexOf(tabId);
+  document.querySelectorAll('.tab-btn')[idx].classList.add('active');
+}
+
+function addTxHistory(method, txHash, statusStr) {
+  txHistory.unshift({ method, txHash, status: statusStr, time: Date.now() });
+  renderTxHistory();
+}
+
+function renderTxHistory() {
+  if (txHistory.length === 0) return;
+  const card = document.getElementById('txCard');
+  const list = document.getElementById('txList');
+  card.classList.add('show');
+  list.innerHTML = txHistory.map(tx => {
+    const statusClass = tx.status === 'SUCCESS' || tx.status === 'FINALIZED' || tx.status === 'ACCEPTED'
+      ? 'tx-status-ok'
+      : tx.status === 'PENDING'
+      ? 'tx-status-pending'
+      : 'tx-status-fail';
+    const short = tx.txHash ? tx.txHash.slice(0,10) + '…' + tx.txHash.slice(-6) : 'pending';
+    const explorerLink = tx.txHash
+      ? `<a href="https://explorer-bradbury.genlayer.com/tx/${tx.txHash}" target="_blank">${short} ↗</a>`
+      : short;
+    return `<li class="tx-item">
+      <span class="tx-method">${tx.method}</span>
+      <span class="tx-hash">${explorerLink}</span>
+      <span class="${statusClass}">${tx.status}</span>
+    </li>`;
+  }).join('');
+}
+
+function showVerdictCard(verdict, reasoning, txHash) {
+  const card = document.getElementById('verdictCard');
+  card.classList.add('show', 'fade-in');
+
+  const approved = verdict && verdict.toUpperCase().includes('APPROVED');
+  document.getElementById('verdictIcon').textContent  = approved ? '✅' : '❌';
+  document.getElementById('verdictTitle').textContent = approved ? 'APPROVED' : 'REJECTED';
+  document.getElementById('verdictTitle').className   = 'verdict-title ' + (approved ? 'verdict-approved' : 'verdict-rejected');
+  document.getElementById('verdictSub').textContent   = approved
+    ? 'Payment has been released to the freelancer.'
+    : 'Payment has been refunded to the client.';
+  document.getElementById('verdictReasoning').textContent = reasoning || verdict || 'AI consensus reached.';
+
+  if (txHash) {
+    document.getElementById('verdictTxLink').innerHTML =
+      `<span>✓ Verdict stored on-chain · </span><a href="https://explorer-bradbury.genlayer.com/tx/${txHash}" target="_blank" style="color:var(--accent);text-decoration:none;">view tx ↗</a>`;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  WALLET CONNECTION
+// ═══════════════════════════════════════════════════════════
+
+async function connectWallet() {
+  if (!window.ethereum) {
+    showError('MetaMask not found. Please install MetaMask and reload the page.');
+    return;
+  }
+  hideError();
+  const btn = document.getElementById('connectBtn');
+  btn.disabled = true;
+  btn.textContent = 'Connecting…';
+
+  try {
+    const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+    if (!accounts || accounts.length === 0) throw new Error('No accounts returned.');
+
+    // Switch to / add GenLayer Bradbury Testnet
+    try {
+      await window.ethereum.request({
+        method: 'wallet_switchEthereumChain',
+        params: [{ chainId: CHAIN_ID_HEX }]
+      });
+    } catch (switchErr) {
+      if (switchErr.code === 4902) {
+        await window.ethereum.request({
+          method: 'wallet_addEthereumChain',
+          params: [{
+            chainId: CHAIN_ID_HEX,
+            chainName: 'GenLayer Bradbury Testnet',
+            nativeCurrency: { name: 'GEN', symbol: 'GEN', decimals: 18 },
+            rpcUrls: [CHAIN_RPC],
+            blockExplorerUrls: ['https://explorer.testnet-chain.genlayer.com']
+          }]
+        });
+      } else throw switchErr;
+    }
+
+    connectedWallet = accounts[0];
+    document.getElementById('walletInput').value = connectedWallet;
+    document.getElementById('connectSection').style.display = 'none';
+    document.getElementById('appSection').style.display = 'block';
+
+    // Auto-load state
+    await loadContractState();
+
+    window.ethereum.on('accountsChanged', (accs) => {
+      if (accs.length === 0) location.reload();
+      else {
+        connectedWallet = accs[0];
+        document.getElementById('walletInput').value = connectedWallet;
+        loadContractState();
+      }
+    });
+
+  } catch (err) {
+    console.error(err);
+    showError(err.message || 'Failed to connect wallet.');
+    btn.disabled = false;
+    btn.textContent = '🦊 Connect MetaMask';
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  RPC (READ-ONLY via fetch — no MetaMask needed)
+// ═══════════════════════════════════════════════════════════
+
+async function rpcCall(method, params) {
+  const res = await fetch(GENLAYER_RPC, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })
+  });
+  if (!res.ok) throw new Error(`RPC HTTP ${res.status}`);
+  const data = await res.json();
+  if (data.error) throw new Error(data.error.message || JSON.stringify(data.error));
+  return data.result;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  LOAD CONTRACT STATE (read-only)
+// ═══════════════════════════════════════════════════════════
+
+async function loadContractState() {
+  hideError();
+  const btn = document.getElementById('readBtn');
+  const refreshBtn = document.getElementById('refreshBtn');
+  if (btn) btn.disabled = true;
+  if (refreshBtn) refreshBtn.textContent = '↻ Loading…';
+  showStatus('Reading contract state from GenLayer…');
+
+  try {
+    const result = await rpcCall('gen_getContractState', [CONTRACT_ADDRESS]);
+    hideStatus();
+
+    let state = result;
+    if (typeof state === 'string') {
+      try { state = JSON.parse(state); } catch(e) {}
+    }
+
+    // Render job status card
+    const card = document.getElementById('jobStatusCard');
+    card.classList.add('show', 'fade-in');
+
+    const statusStr  = state?.status    || 'unknown';
+    const title      = state?.job_title || '—';
+    const desc       = state?.job_description || '—';
+    const criteria   = state?.acceptance_criteria || '—';
+    const payment    = state?.payment_amount || state?.paymentAmount || '0';
+    const clientAddr = state?.client    || '—';
+    const freAddr    = state?.freelancer|| '—';
+    const proof      = state?.proof_of_work || '';
+    const verdict    = state?.ai_verdict  || '';
+    const reasoning  = state?.ai_reasoning || '';
+
+    currentStatus = statusStr;
+
+    // Status pill
+    const pill = document.getElementById('statusPill');
+    pill.className = 'status-pill status-' + statusStr.toLowerCase();
+    const statusLabels = {
+      open:        '● OPEN',
+      in_progress: '● IN PROGRESS',
+      submitted:   '● SUBMITTED',
+      completed:   '✓ COMPLETED',
+      disputed:    '✗ DISPUTED',
+    };
+    pill.textContent = statusLabels[statusStr] || ('● ' + statusStr.toUpperCase());
+
+    document.getElementById('jTitle').textContent     = title;
+    document.getElementById('jDesc').textContent      = desc;
+    document.getElementById('jCriteria').textContent  = criteria;
+    document.getElementById('jPayment').textContent   = weiToGEN(payment);
+    document.getElementById('jClient').textContent    = clientAddr;
+    document.getElementById('jFreelancer').textContent= freAddr;
+    document.getElementById('jProof').textContent     = proof || 'Not submitted yet';
+    if (!proof) document.getElementById('jProof').style.color = 'var(--muted)';
+    else        document.getElementById('jProof').style.color = 'var(--text)';
+
+    // Step progress
+    setSteps(statusStr);
+
+    // Role detection
+    let role = 'Observer';
+    if (connectedWallet) {
+      const w = connectedWallet.toLowerCase();
+      if (clientAddr.toLowerCase() === w) role = 'Client';
+      else if (freAddr.toLowerCase() === w) role = 'Freelancer';
+      else if (statusStr === 'open')        role = 'Potential Freelancer';
+    }
+    const rb = document.getElementById('roleBadge');
+    rb.innerHTML = `Your Role: <strong>${role}</strong>`;
+
+    // Sync tab previews
+    document.getElementById('acceptStatusPreview').textContent = statusStr.toUpperCase();
+    document.getElementById('evalProofPreview').textContent = proof || 'No proof submitted yet.';
+
+    // Show verdict if done
+    if ((statusStr === 'completed' || statusStr === 'disputed') && verdict) {
+      showVerdictCard(verdict, reasoning, null);
+    }
+
+  } catch (err) {
+    hideStatus();
+    console.error(err);
+    showError('Could not read contract state: ' + (err.message || err));
+  } finally {
+    if (btn) btn.disabled = false;
+    if (refreshBtn) refreshBtn.textContent = '↻ Refresh';
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  POLL FOR TX RECEIPT
+// ═══════════════════════════════════════════════════════════
+
+async function pollTransaction(txHash, statusMessages) {
+  const msgs = statusMessages || [
+    'Waiting for validators…',
+    'AI validators processing…',
+    'Reaching consensus…',
+    'Finalizing on-chain…',
+    'Almost there…'
+  ];
+
+  for (let i = 0; i < MAX_POLLS; i++) {
+    await new Promise(r => setTimeout(r, POLL_INTERVAL_MS));
+    const elapsed = Math.round((i + 1) * POLL_INTERVAL_MS / 1000);
+    const msg = msgs[Math.min(Math.floor(i / 8), msgs.length - 1)];
+    showStatus(`${msg} (${elapsed}s) · ${txHash.slice(0,10)}…`);
+
+    try {
+      const receipt = await rpcCall('gen_getTransactionReceipt', [txHash]);
+      if (receipt && receipt.status && receipt.status !== 'PENDING') {
+        return receipt;
+      }
+    } catch (e) { /* keep polling */ }
+  }
+  throw new Error('Transaction timed out (~200s). Check the explorer: explorer-bradbury.genlayer.com');
+}
+
+// ═══════════════════════════════════════════════════════════
+//  WRITE: SEND TRANSACTION VIA METAMASK
+// ═══════════════════════════════════════════════════════════
+
+async function sendTransaction(method, args = [], gasHex = '0x7A120') {
+  if (!connectedWallet) throw new Error('Wallet not connected.');
+  const data = buildCalldata(method, args);
+  const txHash = await window.ethereum.request({
+    method: 'eth_sendTransaction',
+    params: [{
+      from: CONTRACT_ADDRESS,   // GenLayer: sender = connected wallet but routed via contract
+      to:   CONTRACT_ADDRESS,
+      data: data,
+      gas:  gasHex
+    }]
+  });
+  if (!txHash) throw new Error('Transaction rejected or no hash returned.');
+  return txHash;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  ACTION: ACCEPT JOB
+// ═══════════════════════════════════════════════════════════
+
+async function acceptJob() {
+  hideError();
+  const btn = document.getElementById('acceptBtn');
+  btn.disabled = true;
+
+  showStatus('Waiting for MetaMask confirmation to accept job…');
+
+  try {
+    const txHash = await sendTransaction('accept_job', []);
+    addTxHistory('accept_job()', txHash, 'PENDING');
+    showStatus(`accept_job sent! Waiting for confirmation… (${txHash.slice(0,10)}…)`);
+
+    const receipt = await pollTransaction(txHash, [
+      'Confirming accept_job…',
+      'Transaction processing…',
+      'Waiting for finalization…',
+    ]);
+
+    const ok = ['SUCCESS','FINALIZED','ACCEPTED'].includes(receipt.status);
+    addTxHistory('accept_job()', txHash, receipt.status);
+
+    if (ok) {
+      hideStatus();
+      showStatus('✅ Job accepted! You are now the freelancer. Refreshing state…');
+      await loadContractState();
+      hideStatus();
+      switchTab('tabSubmit');
+    } else {
+      throw new Error(`Transaction failed with status: ${receipt.status}`);
+    }
+  } catch (err) {
+    hideStatus();
+    console.error(err);
+    if (err.code === 4001) showError('Transaction rejected in MetaMask.');
+    else showError(err.message || 'accept_job failed.');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  ACTION: SUBMIT WORK
+// ═══════════════════════════════════════════════════════════
+
+async function submitWork() {
+  hideError();
+  const proof = document.getElementById('proofInput').value.trim();
+  if (!proof || proof.length < 6) {
+    showError('Please enter valid proof of work (minimum 6 characters).');
+    return;
+  }
+
+  const btn = document.getElementById('submitBtn');
+  btn.disabled = true;
+  showStatus('Waiting for MetaMask confirmation to submit work…');
+
+  try {
+    const txHash = await sendTransaction('submit_work', [proof]);
+    addTxHistory('submit_work()', txHash, 'PENDING');
+    showStatus(`submit_work sent! Waiting for confirmation… (${txHash.slice(0,10)}…)`);
+
+    const receipt = await pollTransaction(txHash, [
+      'Submitting proof of work…',
+      'Transaction processing…',
+      'Waiting for finalization…',
+    ]);
+
+    const ok = ['SUCCESS','FINALIZED','ACCEPTED'].includes(receipt.status);
+    addTxHistory('submit_work()', txHash, receipt.status);
+
+    if (ok) {
+      hideStatus();
+      showStatus('✅ Work submitted! The client can now trigger AI evaluation. Refreshing…');
+      await loadContractState();
+      hideStatus();
+      switchTab('tabEvaluate');
+    } else {
+      throw new Error(`Transaction failed with status: ${receipt.status}`);
+    }
+  } catch (err) {
+    hideStatus();
+    console.error(err);
+    if (err.code === 4001) showError('Transaction rejected in MetaMask.');
+    else showError(err.message || 'submit_work failed.');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  ACTION: TRIGGER AI EVALUATION
+// ═══════════════════════════════════════════════════════════
+
+async function triggerEvaluate() {
+  hideError();
+  const btn = document.getElementById('evaluateBtn');
+  btn.disabled = true;
+  showStatus('Waiting for MetaMask confirmation to trigger evaluation…');
+
+  try {
+    const txHash = await sendTransaction('evaluate', [], '0xF4240'); // 1M gas for AI eval
+    addTxHistory('evaluate()', txHash, 'PENDING');
+
+    showStatus(`evaluate() sent! AI validators now processing… (${txHash.slice(0,10)}…)`);
+    setSteps('submitted');
+
+    const receipt = await pollTransaction(txHash, [
+      'AI validators evaluating proof…',
+      'GenLayer consensus in progress…',
+      'Validators checking equivalence…',
+      'Finalizing AI decision…',
+      'Almost done — writing verdict on-chain…'
+    ]);
+
+    const ok = ['SUCCESS','FINALIZED','ACCEPTED'].includes(receipt.status);
+    addTxHistory('evaluate()', txHash, receipt.status);
+
+    if (ok) {
+      hideStatus();
+
+      // Try to parse verdict from receipt
+      let verdict = null, reasoning = null;
+      if (receipt.result !== undefined && receipt.result !== null) {
+        try {
+          const r = typeof receipt.result === 'string' ? JSON.parse(receipt.result) : receipt.result;
+          verdict   = r.ai_verdict  || r.verdict || r.result;
+          reasoning = r.ai_reasoning || r.reasoning || r.reason || String(receipt.result);
+        } catch {
+          verdict   = String(receipt.result);
+          reasoning = String(receipt.result);
+        }
+      }
+
+      // Fallback: reload state to get verdict
+      await loadContractState();
+
+      // Re-read state for verdict
+      try {
+        const state = await rpcCall('gen_getContractState', [CONTRACT_ADDRESS]);
+        const s = typeof state === 'string' ? JSON.parse(state) : state;
+        verdict   = verdict   || s?.ai_verdict   || s?.verdict;
+        reasoning = reasoning || s?.ai_reasoning || s?.reasoning;
+      } catch (e) { /* use what we have */ }
+
+      if (verdict) {
+        showVerdictCard(verdict, reasoning, txHash);
+      } else {
+        showStatus('✅ Evaluation complete! Check the verdict tab or refresh status.');
+      }
+
+    } else {
+      throw new Error(`Evaluation transaction failed: ${receipt.status}. May have timed out — check explorer.`);
+    }
+  } catch (err) {
+    hideStatus();
+    console.error(err);
+    if (err.code === 4001) showError('Transaction rejected in MetaMask.');
+    else showError(err.message || 'evaluate() failed. The AI consensus may have timed out — try again or check the explorer.');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  AUTO-CONNECT ON LOAD
+// ═══════════════════════════════════════════════════════════
+
+window.addEventListener('load', async () => {
+  if (window.ethereum) {
+    try {
+      const accounts = await window.ethereum.request({ method: 'eth_accounts' });
+      if (accounts && accounts.length > 0) {
+        connectedWallet = accounts[0];
+        document.getElementById('walletInput').value = connectedWallet;
+        document.getElementById('connectSection').style.display = 'none';
+        document.getElementById('appSection').style.display = 'block';
+        await loadContractState();
+      }
+    } catch (e) { /* not connected yet */ }
+  }
+});
+</script>
 </body>
 </html>
